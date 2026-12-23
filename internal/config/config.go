@@ -51,6 +51,9 @@ func (c Config) RequireStoreTokens() error {
 	if c.StoreAToken == "" || c.StoreBToken == "" {
 		return fmt.Errorf("STORE_A_TOKEN and STORE_B_TOKEN are required")
 	}
+	if c.StoreAToken == c.StoreBToken {
+		return fmt.Errorf("STORE_A_TOKEN and STORE_B_TOKEN must be different")
+	}
 	return nil
 }
 

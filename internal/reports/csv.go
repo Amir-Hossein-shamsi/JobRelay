@@ -25,7 +25,7 @@ func SalesCSV(rows []OrderRow, maxRows, maxBytes int) (string, error) {
 		}
 	}
 	return writeCSV([]string{"order_id", "paid_at", "total_amount", "currency"}, filtered, maxRows, maxBytes, func(row OrderRow) []string {
-		return []string{row.ID, row.PaidAt.UTC().Format(time.RFC3339), strconv.FormatInt(row.TotalAmount, 10), row.Currency}
+		return []string{csvSafe(row.ID), row.PaidAt.UTC().Format(time.RFC3339), strconv.FormatInt(row.TotalAmount, 10), csvSafe(row.Currency)}
 	})
 }
 
@@ -35,7 +35,7 @@ func OrdersCSV(rows []OrderRow, maxRows, maxBytes int) (string, error) {
 		if row.PaidAt != nil {
 			paid = row.PaidAt.UTC().Format(time.RFC3339)
 		}
-		return []string{row.ID, row.Status, row.OrderedAt.UTC().Format(time.RFC3339), paid, strconv.FormatInt(row.TotalAmount, 10), row.Currency}
+		return []string{csvSafe(row.ID), csvSafe(row.Status), row.OrderedAt.UTC().Format(time.RFC3339), paid, strconv.FormatInt(row.TotalAmount, 10), csvSafe(row.Currency)}
 	})
 }
 
@@ -62,6 +62,18 @@ func writeCSV(header []string, rows []OrderRow, maxRows, maxBytes int, encode fu
 		return "", fmt.Errorf("csv byte limit exceeded")
 	}
 	return out, nil
+}
+
+func csvSafe(value string) string {
+	if value == "" {
+		return value
+	}
+	switch value[0] {
+	case '=', '+', '-', '@', '\t', '\r', '\n':
+		return "'" + value
+	default:
+		return value
+	}
 }
 
 func SumAmountColumn(csvText string) int64 {

@@ -104,16 +104,16 @@ if [[ "$total" != "2915000" ]]; then
   echo "sales total = $total, want 2915000" >&2
   exit 1
 fi
-if grep -q "AT-241001-501" <<<"$csv"; then
+if grep -q "اطلس-14041001-501" <<<"$csv"; then
   echo "store-b order leaked into store-a CSV" >&2
   exit 1
 fi
-if grep -q "NH-241001-104" <<<"$csv"; then
+if grep -q "نیکا-14041001-104" <<<"$csv"; then
   echo "unpaid order leaked into sales CSV" >&2
   exit 1
 fi
-if ! grep -q "NH-241001-101" <<<"$csv"; then
-  echo "expected Nika Home order NH-241001-101 in the sales CSV" >&2
+if ! grep -q "نیکا-14041001-101" <<<"$csv"; then
+  echo "expected نیکا هوم order نیکا-14041001-101 in the sales CSV" >&2
   exit 1
 fi
 

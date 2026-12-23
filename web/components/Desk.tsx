@@ -11,8 +11,8 @@ import {
 } from "@/lib/api";
 
 const STORES = [
-  { id: "store-a", token: "demo-store-a", label: "Nika Home" },
-  { id: "store-b", token: "demo-store-b", label: "Atlas Tools" },
+  { id: "store-a", token: "demo-store-a", label: "نیکا هوم" },
+  { id: "store-b", token: "demo-store-b", label: "اطلس ابزار" },
 ] as const;
 
 const KINDS = [
@@ -79,7 +79,7 @@ export function Desk() {
     () => STORES.find((store) => store.id === storeId)?.token ?? "demo-store-a",
     [storeId],
   );
-  const storeLabel = STORES.find((store) => store.id === storeId)?.label ?? "Nika Home";
+  const storeLabel = STORES.find((store) => store.id === storeId)?.label ?? "نیکا هوم";
 
   const [kind, setKind] = useState<(typeof KINDS)[number]["id"]>("sales_report");
   const [start, setStart] = useState("1404-10-01");
@@ -98,19 +98,23 @@ export function Desk() {
   const idem = useRef<{ action: string; key: string } | null>(null);
   const pane = useRef<HTMLElement | null>(null);
   const selectedRow = useRef<HTMLButtonElement | null>(null);
+  const listRequest = useRef(0);
 
   const action = `${kind}|${start}|${end}`;
   const refresh = useCallback(
     async (pageCursor: string | null) => {
+      const requestId = ++listRequest.current;
       try {
         const page = await listJobs(token, pageCursor);
+        if (requestId !== listRequest.current) return;
         setJobs(page.jobs);
         setNextCursor(page.next_cursor);
         setListError(null);
       } catch (err) {
+        if (requestId !== listRequest.current) return;
         setListError(err instanceof Error ? err.message : "Could not load reports. Check that the API is running.");
       } finally {
-        setListLoading(false);
+        if (requestId === listRequest.current) setListLoading(false);
       }
     },
     [token],
@@ -127,6 +131,8 @@ export function Desk() {
     setCursor(null);
     setFormError(null);
     setLive("");
+    setJobs([]);
+    setNextCursor(null);
     setListLoading(true);
     void refresh(null);
   }, [refresh, storeId]);

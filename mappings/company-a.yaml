@@ -12,3 +12,6 @@ status_map:
   completed: paid
   waiting: pending
   cancelled: cancelled
+  پرداخت‌شده: paid
+  درانتظار: pending
+  لغوشده: cancelled

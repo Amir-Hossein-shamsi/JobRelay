@@ -42,3 +42,16 @@ func TestOrdersCSVIncludesUnpaidOrders(t *testing.T) {
 		t.Fatalf("orders CSV missing unpaid row: %s", csv)
 	}
 }
+
+func TestOrdersCSVNeutralizesSpreadsheetFormulas(t *testing.T) {
+	rows := []OrderRow{
+		{ID: "=cmd|'/c calc'!A0", Status: "pending", TotalAmount: 7000, Currency: "IRR"},
+	}
+	csv, err := OrdersCSV(rows, 100, 1<<20)
+	if err != nil {
+		t.Fatalf("OrdersCSV: %v", err)
+	}
+	if !strings.Contains(csv, "'=cmd|'/c calc'!A0") {
+		t.Fatalf("formula order id was not neutralized: %s", csv)
+	}
+}

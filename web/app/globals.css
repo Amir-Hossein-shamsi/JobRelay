@@ -12,7 +12,7 @@
   --shadow: 0 18px 48px rgba(16, 36, 44, 0.14);
   --radius: 22px;
   --font-display: "Familjen Grotesk", sans-serif;
-  --font-body: "Source Sans 3", sans-serif;
+  --font-body: "Source Sans 3", "Vazirmatn", sans-serif;
 }
 
 * {
@@ -138,6 +138,7 @@ button {
   min-height: 44px;
   padding: 0.4rem 0.85rem;
   border-radius: 999px;
+  font-family: var(--font-persian), var(--font-body);
   transition: background-color 180ms ease, color 180ms ease, transform 180ms ease;
 }
 
@@ -337,6 +338,7 @@ label {
 
 .store-note {
   margin: 0;
+  font-family: var(--font-persian), var(--font-body);
   font-variant-numeric: tabular-nums;
 }
 

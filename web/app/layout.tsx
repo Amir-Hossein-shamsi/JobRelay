@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Familjen_Grotesk, Source_Sans_3 } from "next/font/google";
+import { Familjen_Grotesk, Source_Sans_3, Vazirmatn } from "next/font/google";
 import "./globals.css";
 
 const display = Familjen_Grotesk({
@@ -14,6 +14,12 @@ const body = Source_Sans_3({
   variable: "--font-body",
 });
 
+const persian = Vazirmatn({
+  subsets: ["arabic", "latin"],
+  weight: ["400", "500", "600"],
+  variable: "--font-persian",
+});
+
 export const metadata: Metadata = {
   title: "JobRelay",
   description: "Request a store report, watch the job, download the CSV.",
@@ -22,7 +28,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body className={`${display.variable} ${body.variable}`}>{children}</body>
+      <body className={`${display.variable} ${body.variable} ${persian.variable}`}>{children}</body>
     </html>
   );
 }

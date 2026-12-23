@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -35,8 +36,29 @@ func main() {
 		os.Exit(1)
 	}
 	sort.Strings(files)
+	rootDir, err := filepath.Abs(dir)
+	if err != nil {
+		log.Error("migrations_dir", "err", err.Error())
+		os.Exit(1)
+	}
+	root, err := os.OpenRoot(rootDir)
+	if err != nil {
+		log.Error("migrations_dir", "err", err.Error())
+		os.Exit(1)
+	}
+	defer root.Close()
 	for _, file := range files {
-		sql, err := os.ReadFile(file)
+		abs, err := filepath.Abs(file)
+		if err != nil {
+			log.Error("read", "file", file, "err", err.Error())
+			os.Exit(1)
+		}
+		rel, err := filepath.Rel(rootDir, abs)
+		if err != nil || strings.HasPrefix(rel, "..") || filepath.IsAbs(rel) || !strings.HasSuffix(rel, ".sql") {
+			log.Error("read", "file", file, "err", "migration path is outside MIGRATIONS_DIR")
+			os.Exit(1)
+		}
+		sql, err := root.ReadFile(rel)
 		if err != nil {
 			log.Error("read", "file", file, "err", err.Error())
 			os.Exit(1)

@@ -40,7 +40,20 @@ func New(store *postgres.Store, authenticator auth.Authenticator, maxBodyBytes i
 	r.Get("/v1/jobs", s.listJobs)
 	r.Get("/v1/jobs/{id}", s.getJob)
 	r.Get("/v1/jobs/{id}/result", s.getResult)
-	return withCORS(r, corsOrigins())
+	return withSecurityHeaders(withCORS(r, corsOrigins()))
+}
+
+func withSecurityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+		if strings.HasPrefix(r.URL.Path, "/v1/") {
+			w.Header().Set("Cache-Control", "no-store")
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func corsOrigins() []string {
@@ -109,6 +122,10 @@ func (s *Server) createJob(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "missing_idempotency_key", "Idempotency-Key is required")
 		return
 	}
+	if len(idem) > 128 {
+		writeError(w, http.StatusBadRequest, "invalid_idempotency_key", "Idempotency-Key is too long")
+		return
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, s.maxBodyBytes)
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
@@ -164,6 +181,10 @@ func (s *Server) listJobs(w http.ResponseWriter, r *http.Request) {
 	}
 	var cursor *postgres.JobCursor
 	if raw := strings.TrimSpace(r.URL.Query().Get("cursor")); raw != "" {
+		if len(raw) > 256 {
+			writeError(w, http.StatusBadRequest, "invalid_cursor", "cursor is invalid")
+			return
+		}
 		parsed, err := decodeJobCursor(raw)
 		if err != nil {
 			writeError(w, http.StatusBadRequest, "invalid_cursor", "cursor is invalid")
@@ -242,6 +263,7 @@ func (s *Server) getResult(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="jobrelay-`+jobID.String()+`.csv"`)
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write([]byte(csv))
 }

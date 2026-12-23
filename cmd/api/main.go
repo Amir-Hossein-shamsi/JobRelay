@@ -38,6 +38,10 @@ func main() {
 		Addr:              cfg.HTTPAddr,
 		Handler:           httpapi.New(store, auth.New(cfg.StoreAToken, cfg.StoreBToken), cfg.MaxBodyBytes, cfg.MaxOpenJobs, log),
 		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    16 << 10,
 	}
 
 	go func() {

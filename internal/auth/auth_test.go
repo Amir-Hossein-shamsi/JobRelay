@@ -34,4 +34,9 @@ func TestPrincipalFromRequestRejectsUnknownAndMissingTokens(t *testing.T) {
 	if _, ok := a.PrincipalFromRequest(req); ok {
 		t.Fatal("unknown token must be rejected")
 	}
+
+	req.Header.Set("Authorization", "Bearer demo-store-a-extra")
+	if _, ok := a.PrincipalFromRequest(req); ok {
+		t.Fatal("token with a different length must be rejected")
+	}
 }

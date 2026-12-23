@@ -2,9 +2,10 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"log/slog"
-	"math/rand"
+	"math/big"
 	"os"
 	"os/signal"
 	"syscall"
@@ -226,7 +227,10 @@ func failPermanent(ctx context.Context, store *postgres.Store, log *slog.Logger,
 func retryDelay(cfg config.Config, attempt int) time.Duration {
 	jitter := time.Duration(0)
 	if cfg.RetryBase > 0 {
-		jitter = time.Duration(rand.Int63n(int64(cfg.RetryBase) + 1))
+		n, err := rand.Int(rand.Reader, big.NewInt(int64(cfg.RetryBase)+1))
+		if err == nil {
+			jitter = time.Duration(n.Int64())
+		}
 	}
 	return jobs.RetryDelay(attempt, cfg.RetryBase, jitter)
 }

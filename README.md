@@ -1,156 +1,158 @@
+
+
 # JobRelay
 
-JobRelay is a local reporting service for shops that already keep orders in PostgreSQL. A store asks for a CSV of sales or orders over a Jalali date range. The API accepts the request immediately, a worker builds the file in the background, and only that store can download it.
+جاب‌ریلی یک سرویس گزارش‌گیری محلی برای فروشگاه‌هایی است که سفارش‌هایشان را از قبل در PostgreSQL نگه می‌دارند. فروشگاه یک فایل CSV از فروش یا سفارش‌ها را برای یک بازه تاریخ شمسی درخواست می‌کند. API درخواست را همان لحظه می‌پذیرد، کارگر فایل را در پس‌زمینه می‌سازد، و فقط همان فروشگاه می‌تواند فایل را دانلود کند.
 
-The demo ships two local shops that share one database:
+دمو دو فروشگاه محلی دارد که یک پایگاه داده مشترک دارند:
 
-- **Nika Home** (`store-a`): Tehran home goods
-- **Atlas Tools** (`store-b`): hardware
+- **نیکا هوم** (`store-a`): لوازم خانگی تهران
+- **اطلس ابزار** (`store-b`): ابزارآلات
 
-## Why use this app
+## چرا از این برنامه استفاده کنیم
 
-A sales export looks simple until the file is large, the date window is wrong, or two shops share one database. A blocking HTTP query then holds the request open, times out, or leaks another shop’s rows.
+خروجی فروش ساده به نظر می‌رسد تا وقتی فایل بزرگ شود، بازه تاریخ اشتباه باشد، یا دو فروشگاه روی یک پایگاه داده باشند. یک کوئری مسدودکننده HTTP درخواست را باز نگه می‌دارد، timeout می‌شود، یا ردیف‌های فروشگاه دیگر را لو می‌دهد.
 
-JobRelay keeps that work off the request path:
+جاب‌ریلی این کار را از مسیر درخواست جدا می‌کند:
 
-1. The store sends a bounded report request with a bearer token and an idempotency key.
-2. The API stores the job and an outbox row in one PostgreSQL transaction.
-3. A relay publishes the job to RabbitMQ.
-4. A worker builds the CSV and writes the result.
-5. The same store polls status and downloads the file.
+1. فروشگاه یک درخواست گزارش محدود را با توکن Bearer و کلید یکتایی می‌فرستد.
+2. API کار و ردیف outbox را در یک تراکنش PostgreSQL ذخیره می‌کند.
+3. رله کار را روی RabbitMQ منتشر می‌کند.
+4. کارگر فایل CSV را می‌سازد و نتیجه را می‌نویسد.
+5. همان فروشگاه وضعیت را می‌پرسد و فایل را دانلود می‌کند.
 
-That split matters when a report takes longer than an HTTP timeout, when a worker dies mid-job, or when a client retries the same click. The job id stays stable, the other store cannot read it, and a duplicate delivery does not create a second result.
+این جداسازی وقتی مهم است که گزارش از timeout مربوط به HTTP طولانی‌تر شود، کارگر وسط کار از کار بیفتد، یا کلاینت همان کلیک را دوباره بفرستد. شناسه کار ثابت می‌ماند، فروشگاه دیگر نمی‌تواند آن را بخواند، و تحویل تکراری نتیجه دوم نمی‌سازد.
 
-Use JobRelay when you need:
+از جاب‌ریلی وقتی استفاده کنید که نیاز دارید:
 
-- asynchronous CSV reports instead of a long blocking query
-- store isolation from a bearer token, not from a form field
-- Jalali business dates in `Asia/Tehran`
-- paid-only sales files, separate from a full orders dump
-- a local stack you can run, break, and inspect
+- گزارش CSV ناهمگام به‌جای یک کوئری طولانی مسدودکننده
+- جداسازی فروشگاه از روی توکن Bearer
+- تاریخ کاری شمسی در `Asia/Tehran`
+- فایل فروش فقط برای سفارش‌های پرداخت‌شده، جدا از فهرست کامل سفارش‌ها
+- یک پشته محلی که بتوانید اجرا کنید، خراب کنید و بررسی کنید
 
-It is a local demo and portfolio system, not a hosted multi-tenant product.
+این یک دمو محلی و پروژه نمونه‌کار است.
 
-## Stack
+## پشته فناوری
 
-| Layer | Choice | Why it is here |
+| لایه | انتخاب | نقش در این برنامه |
 |---|---|---|
-| API, relay, worker, seed, import | Go 1.26 | Small binaries, clear process split, easy Compose images |
-| HTTP router | Chi | Lightweight routing and middleware for the JSON API |
-| Database driver | pgx | PostgreSQL access, transactions, and connection pooling |
-| Database | PostgreSQL 16 | Orders, jobs, attempts, CSV results, and the outbox |
-| Queue | RabbitMQ 3.13 | Hands accepted jobs to workers without blocking the API |
-| Web desk | Next.js 15, TypeScript, React 19 | Manual request, status, and download in the browser |
-| Local runtime | Docker Compose | Postgres, RabbitMQ, migrate, seed, API, relay, worker |
-| API docs | OpenAPI 3 + Swagger UI | Try the HTTP contract without writing a client |
-| Load check | k6 | Measure API rate separately from report completion |
-| CSV import | YAML mapping + Go importer | Load another shop export or table into `orders` |
+| API، رله، کارگر، seed، import | Go 1.26 | باینری کوچک، جداسازی فرایندها، تصویر ساده برای Compose |
+| مسیریاب HTTP | Chi | مسیریابی سبک و middleware برای API جیسون |
+| درایور پایگاه داده | pgx | دسترسی به PostgreSQL، تراکنش و connection pool |
+| پایگاه داده | PostgreSQL 16 | سفارش‌ها، کارها، تلاش‌ها، نتیجه CSV و outbox |
+| صف | RabbitMQ 3.13 | کارهای پذیرفته‌شده را بدون مسدود کردن API به کارگر می‌دهد |
+| میز وب | Next.js 15، TypeScript، React 19 | درخواست دستی، وضعیت و دانلود در مرورگر |
+| اجرای محلی | Docker Compose | Postgres، RabbitMQ، migrate، seed، API، رله، کارگر |
+| مستند API | OpenAPI 3 + Swagger UI | امتحان قرارداد HTTP بدون نوشتن کلاینت |
+| آزمون بار | k6 | اندازه‌گیری نرخ API جدا از اتمام گزارش |
+| ورود CSV | نگاشت YAML + واردکننده Go | بارگذاری خروجی یا جدول فروشگاه دیگر در `orders` |
 
-The web desk talks only to the API. Date validation, store identity, and job lifecycle stay on the backend. The backend still runs if the desk is stopped.
+میز وب فقط با API حرف می‌زند. اعتبارسنجی تاریخ، هویت فروشگاه و چرخه عمر کار روی بک‌اند می‌ماند. اگر میز وب خاموش باشد، بک‌اند همچنان کار می‌کند.
 
-### How the pieces fit
+### قطعات چطور به هم وصل می‌شوند
 
 ```text
-Browser desk / curl / Swagger
+میز مرورگر / curl / Swagger
             |
             v
-     Go API  ---- PostgreSQL (jobs + outbox + orders)
+     Go API  ---- PostgreSQL (کارها + outbox + سفارش‌ها)
             |
             v
-     Relay  ---- RabbitMQ
+     رله  ---- RabbitMQ
             |
             v
-     Worker ---- PostgreSQL (CSV result)
+     کارگر ---- PostgreSQL (نتیجه CSV)
 ```
 
-`POST /v1/jobs` returns `202` with a job id. The client then calls `GET /v1/jobs/{id}` until the status is `succeeded` or `failed`, and downloads `GET /v1/jobs/{id}/result`.
+`POST /v1/jobs` پاسخ `202` با شناسه کار برمی‌گرداند. کلاینت بعد `GET /v1/jobs/{id}` را صدا می‌زند تا وضعیت `succeeded` یا `failed` شود، و `GET /v1/jobs/{id}/result` را دانلود می‌کند.
 
-## Screenshots
+## تصویرها
 
-The desk after a Nika Home week report. The form stays on the left. The selected job shows Queued, Running, Ready, then **Download CSV**.
+میز بعد از گزارش هفتگی نیکا هوم. فرم سمت چپ می‌ماند. کار انتخاب‌شده صف، اجرا، آماده را نشان می‌دهد و بعد **Download CSV**.
 
-![JobRelay report desk for Nika Home](docs/screenshots/desk-nika-home.png)
+![میز گزارش جاب‌ریلی برای نیکا هوم](docs/screenshots/desk-nika-home.png)
 
-A finished sales CSV for Nika Home on `1404-10-01`. Pending order `NH-241001-104` is absent. Atlas Tools orders never appear.
+CSV فروش تمام‌شده نیکا هوم در `1404-10-01`. سفارش در انتظار `نیکا-14041001-104` در فایل نیست. سفارش‌های اطلس ابزار هم در این فایل نمی‌آیند.
 
-![Nika Home sales CSV](docs/screenshots/sales-csv.png)
+![CSV فروش نیکا هوم](docs/screenshots/sales-csv.png)
 
-Swagger UI for the same API the desk uses. Authorize with `demo-store-a` or `demo-store-b`, then submit, poll, and download.
+Swagger UI برای همان API که میز استفاده می‌کند. با `demo-store-a` یا `demo-store-b` وارد شوید، بعد درخواست بفرستید، وضعیت را بپرسید و دانلود کنید.
 
-![JobRelay Swagger UI](docs/screenshots/swagger.png)
+![Swagger UI جاب‌ریلی](docs/screenshots/swagger.png)
 
-## What a store can request
+## فروشگاه چه گزارشی می‌تواند بخواهد
 
-| Kind | Rows included | Typical use |
+| نوع | ردیف‌های داخل فایل | کاربرد معمول |
 |---|---|---|
-| `sales_report` | Paid orders only | Daily or weekly sales close |
-| `orders_report` | Every order in the range, including pending and cancelled | Operations review |
+| `sales_report` | فقط سفارش‌های پرداخت‌شده | بستن فروش روزانه یا هفتگی |
+| `orders_report` | همه سفارش‌های بازه، شامل در انتظار و لغوشده | بررسی عملیات |
 
-API dates are Jalali strings such as `1404-10-01`. The interval is `[start, end)` in `Asia/Tehran`, then converted to UTC. `end` is excluded, so a single day uses the next Jalali date as `end`.
+تاریخ‌های API رشته شمسی مثل `1404-10-01` هستند. بازه `[start, end)` در `Asia/Tehran` است و بعد به UTC تبدیل می‌شود. `end` داخل بازه نیست، برای یک روز باید تاریخ شمسی روز بعد را به‌عنوان `end` بگذارید.
 
-`store_id` comes from the bearer token. A request body cannot choose another shop. Atlas Tools receives `404` for a Nika Home job id.
+`store_id` از توکن Bearer می‌آید. بدنه درخواست نمی‌تواند فروشگاه دیگری را انتخاب کند. اطلس ابزار برای شناسه کار نیکا هوم پاسخ `404` می‌گیرد.
 
-## Demo data
+## داده نمونه
 
-Seed covers Jalali week `1404-10-01` through `1404-10-07`. Amounts are IRR. Order ids look like a POS export: `NH-241001-101` for Nika Home, `AT-241001-501` for Atlas Tools.
+Seed هفته شمسی `1404-10-01` تا `1404-10-07` را پر می‌کند. مبلغ‌ها به ریال هستند. شناسه سفارش‌ها شبیه خروجی صندوق است: `نیکا-14041001-101` برای نیکا هوم، `اطلس-14041001-501` برای اطلس ابزار.
 
-Nika Home on `1404-10-01`:
+نیکا هوم در `1404-10-01`:
 
-| Order | Status | Amount |
+| سفارش | وضعیت | مبلغ |
 |---|---|---|
-| `NH-241001-101` | paid | 1,890,000 |
-| `NH-241001-102` | paid | 640,000 |
-| `NH-241001-103` | paid | 385,000 |
-| `NH-241001-104` | pending | 2,150,000 |
+| `نیکا-14041001-101` | پرداخت‌شده | ۱٬۸۹۰٬۰۰۰ |
+| `نیکا-14041001-102` | پرداخت‌شده | ۶۴۰٬۰۰۰ |
+| `نیکا-14041001-103` | پرداخت‌شده | ۳۸۵٬۰۰۰ |
+| `نیکا-14041001-104` | در انتظار | ۲٬۱۵۰٬۰۰۰ |
 
-A `sales_report` for `[1404-10-01, 1404-10-02)` therefore totals **2,915,000** IRR. The pending order stays out of the sales file and still appears in an `orders_report`.
+بنابراین `sales_report` برای `[1404-10-01, 1404-10-02)` جمعاً **۲٬۹۱۵٬۰۰۰** ریال است. سفارش در انتظار در فایل فروش نیست و در `orders_report` دیده می‌شود.
 
-Later Nika Home days include paid, pending, and cancelled rows, for example `NH-241002-113` (cancelled) and `NH-241004-132` (pending). A week sales report for `[1404-10-01, 1404-10-08)` includes the later paid orders as well.
+روزهای بعدی نیکا هوم ردیف پرداخت‌شده، در انتظار و لغوشده دارند، مثلاً `نیکا-14041002-113` (لغوشده) و `نیکا-14041004-132` (در انتظار). گزارش فروش هفته برای `[1404-10-01, 1404-10-08)` سفارش‌های پرداخت‌شده روزهای بعد را هم می‌آورد.
 
-Atlas Tools has its own paid orders on the same days, including `AT-241001-501` for 4,750,000 IRR. Those rows stay out of Nika Home files.
+اطلس ابزار در همان روزها سفارش پرداخت‌شده خودش را دارد، از جمله `اطلس-14041001-501` به مبلغ ۴٬۷۵۰٬۰۰۰ ریال. این ردیف‌ها در فایل نیکا هوم نمی‌آیند.
 
-## Local demo credentials
+## اطلاعات ورود دمو محلی
 
-These values are for the isolated Compose stack only.
+این مقدارها فقط برای پشته جدا Compose هستند.
 
-| Shop | Store id | Bearer token |
+| فروشگاه | شناسه فروشگاه | توکن Bearer |
 |---|---|---|
-| Nika Home | `store-a` | `demo-store-a` |
-| Atlas Tools | `store-b` | `demo-store-b` |
+| نیکا هوم | `store-a` | `demo-store-a` |
+| اطلس ابزار | `store-b` | `demo-store-b` |
 
-Limits used by the default Compose stack:
+محدودیت‌های پشته پیش‌فرض Compose:
 
-| Limit | Value |
+| محدودیت | مقدار |
 |---|---|
-| Request body | 4096 bytes |
-| Date span | 93 days |
-| CSV rows | 10000 |
-| CSV size | 1048576 bytes |
-| Job timeout | 15 seconds |
-| Worker lease | 30 seconds |
-| Open jobs | 100 |
-| Max attempts | 3 |
-| Retry base | 1000 ms |
+| بدنه درخواست | 4096 بایت |
+| طول بازه تاریخ | 93 روز |
+| ردیف CSV | 10000 |
+| حجم CSV | 1048576 بایت |
+| timeout کار | 15 ثانیه |
+| اجاره کارگر | 30 ثانیه |
+| کارهای باز | 100 |
+| حداکثر تلاش | 3 |
+| پایه retry | 1000 میلی‌ثانیه |
 
-## Start the stack
+## راه انداختن پشته
 
-If this shell sends traffic through `127.0.0.1:10808` and that proxy is not running, unset it first:
+اگر این شل ترافیک را از `127.0.0.1:10808` می‌فرستد و آن پروکسی روشن نیست، اول آن را بردارید:
 
 ```bash
 unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY all_proxy
 docker compose up --build -d
 ```
 
-This starts PostgreSQL, RabbitMQ, a one-shot migration, a one-shot seed, the API, the relay, and the worker. The API listens on `http://127.0.0.1:8080`. PostgreSQL is also published on `127.0.0.1:5432` for local imports.
+این کار PostgreSQL، RabbitMQ، migration یک‌باره، seed یک‌باره، API، رله و کارگر را بالا می‌آورد. API روی `http://127.0.0.1:8080` گوش می‌دهد. PostgreSQL هم روی `127.0.0.1:5432` برای ورود محلی منتشر شده است.
 
 Swagger UI: [http://127.0.0.1:8080/swagger/index.html](http://127.0.0.1:8080/swagger/index.html)  
-OpenAPI spec: [http://127.0.0.1:8080/openapi.yaml](http://127.0.0.1:8080/openapi.yaml)
+مشخصات OpenAPI: [http://127.0.0.1:8080/openapi.yaml](http://127.0.0.1:8080/openapi.yaml)
 
-In Swagger UI, click **Authorize** and paste `demo-store-a` or `demo-store-b`.
+در Swagger UI روی **Authorize** بزنید و `demo-store-a` یا `demo-store-b` را بچسبانید.
 
-## Web desk
+## میز وب
 
-Keep the Compose API running, then start the Next.js desk:
+API مربوط به Compose را روشن نگه دارید، بعد میز Next.js را اجرا کنید:
 
 ```bash
 cd web
@@ -159,19 +161,19 @@ npm install
 npm run dev
 ```
 
-Open [http://127.0.0.1:3000](http://127.0.0.1:3000). Choose Nika Home or Atlas Tools, request a Jalali date range, watch the job, and download the CSV when it is ready.
+[http://127.0.0.1:3000](http://127.0.0.1:3000) را باز کنید. نیکا هوم یا اطلس ابزار را انتخاب کنید، بازه شمسی بخواهید، کار را دنبال کنید، و وقتی آماده شد CSV را دانلود کنید.
 
-The desk defaults to Nika Home and the week `[1404-10-01, 1404-10-08)`. `GET /v1/jobs` lists the authenticated store’s jobs, newest first, with `limit` and `cursor`.
+میز به‌صورت پیش‌فرض نیکا هوم و هفته `[1404-10-01, 1404-10-08)` را نشان می‌دهد. `GET /v1/jobs` کارهای فروشگاه احراز هویت‌شده را از جدید به قدیم، با `limit` و `cursor` فهرست می‌کند.
 
-## Smoke test
+## آزمون دود
 
 ```bash
 bash scripts/smoke.sh
 ```
 
-The smoke test submits one Nika Home `sales_report` for `1404-10-01`, waits for `succeeded`, checks the CSV total `2915000`, replays the same idempotency key, rejects a reused key with different input, and confirms Atlas Tools receives `404`. It also checks that `NH-241001-101` is present and that `NH-241001-104` and `AT-241001-501` are absent.
+آزمون دود یک `sales_report` نیکا هوم برای `1404-10-01` می‌فرستد، تا `succeeded` صبر می‌کند، جمع CSV را `2915000` چک می‌کند، همان کلید یکتایی را دوباره می‌فرستد، کلید تکراری با ورودی متفاوت را رد می‌کند، و تأیید می‌کند اطلس ابزار `404` می‌گیرد. همچنین بودن `نیکا-14041001-101` و نبودن `نیکا-14041001-104` و `اطلس-14041001-501` را چک می‌کند.
 
-## Manual curl example
+## نمونه curl دستی
 
 ```bash
 curl -sS -X POST http://127.0.0.1:8080/v1/jobs \
@@ -181,20 +183,20 @@ curl -sS -X POST http://127.0.0.1:8080/v1/jobs \
   -d '{"kind":"sales_report","start":"1404-10-01","end":"1404-10-08"}'
 ```
 
-Then poll `GET /v1/jobs/{id}` and download `GET /v1/jobs/{id}/result`.
+بعد `GET /v1/jobs/{id}` را بپرسید و `GET /v1/jobs/{id}/result` را دانلود کنید.
 
-A successful day sales file looks like:
+فایل فروش یک روز موفق شبیه این است:
 
 ```csv
 order_id,paid_at,total_amount,currency
-NH-241001-101,2025-12-22T06:30:00Z,1890000,IRR
-NH-241001-102,2025-12-22T08:30:00Z,640000,IRR
-NH-241001-103,2025-12-22T13:30:00Z,385000,IRR
+نیکا-14041001-101,2025-12-22T06:30:00Z,1890000,IRR
+نیکا-14041001-102,2025-12-22T08:30:00Z,640000,IRR
+نیکا-14041001-103,2025-12-22T13:30:00Z,385000,IRR
 ```
 
-## Import orders from CSV or another database
+## ورود سفارش از CSV یا پایگاه داده دیگر
 
-Map each source column onto a JobRelay `orders` column in a YAML file such as `mappings/company-a.yaml`. Then load a CSV or bulk-read a source table.
+هر ستون منبع را در یک فایل YAML مثل `mappings/company-a.yaml` به ستون `orders` جاب‌ریلی نگاشت کنید. بعد CSV یا جدول منبع را بارگذاری کنید.
 
 ```bash
 export DATABASE_URL='postgres://jobrelay:jobrelay@127.0.0.1:5432/jobrelay?sslmode=disable'
@@ -206,64 +208,64 @@ go run ./cmd/import -mapping mappings/company-a.yaml \
   -source-table sales_orders
 ```
 
-Use a read-only source account issued by the data owner. Re-importing the same `id` updates that order. Seed does not delete imported rows, except leftover sample ids from earlier fixtures.
+از حساب فقط‌خواندنی که صاحب داده صادر کرده استفاده کنید. ورود دوباره همان `id` آن سفارش را به‌روز می‌کند. Seed ردیف‌های واردشده را پاک نمی‌کند، به‌جز شناسه‌های نمونه انگلیسی قبلی.
 
-The example CSV is a Nika Home POS export for Jalali day `1404-10-08`:
+CSV نمونه خروجی صندوق نیکا هوم برای روز شمسی `1404-10-08` است:
 
 ```csv
 OrderNo,PayState,CreatedOn,PaidOn,Amount,Curr,Ignored
-NH-241008-171,completed,2025-12-29T07:40:00Z,2025-12-29T07:55:00Z,1430000,IRR,pos-export
-NH-241008-172,waiting,2025-12-29T11:10:00Z,,760000,IRR,pos-export
-NH-241008-173,completed,2025-12-29T15:20:00Z,2025-12-29T15:28:00Z,2190000,IRR,pos-export
-NH-241008-174,cancelled,2025-12-29T18:05:00Z,,510000,IRR,pos-export
+نیکا-14041008-171,پرداخت‌شده,2025-12-29T07:40:00Z,2025-12-29T07:55:00Z,1430000,IRR,صندوق
+نیکا-14041008-172,درانتظار,2025-12-29T11:10:00Z,,760000,IRR,صندوق
+نیکا-14041008-173,پرداخت‌شده,2025-12-29T15:20:00Z,2025-12-29T15:28:00Z,2190000,IRR,صندوق
+نیکا-14041008-174,لغوشده,2025-12-29T18:05:00Z,,510000,IRR,صندوق
 ```
 
-After import, submit `sales_report` with `"start":"1404-10-08","end":"1404-10-09"` to include paid orders `NH-241008-171` (`1430000` IRR) and `NH-241008-173` (`2190000` IRR).
+بعد از ورود، `sales_report` را با `"start":"1404-10-08","end":"1404-10-09"` بفرستید تا سفارش‌های پرداخت‌شده `نیکا-14041008-171` (`1430000` ریال) و `نیکا-14041008-173` (`2190000` ریال) داخل فایل بیایند.
 
-## Repository layout
+## چیدمان مخزن
 
-| Path | Role |
+| مسیر | نقش |
 |---|---|
-| `cmd/api` | HTTP API |
-| `cmd/relay` | Publishes outbox rows to RabbitMQ |
-| `cmd/worker` | Builds CSV files |
-| `cmd/seed` | Loads Nika Home and Atlas Tools demo orders |
-| `cmd/import` | Maps an external CSV or table into `orders` |
-| `cmd/migrate` | Applies SQL migrations |
-| `internal/` | Auth, jobs, reports, Postgres, RabbitMQ, ingest |
-| `web/` | Next.js report desk |
-| `mappings/` | Example import mapping and POS CSV |
-| `scripts/` | Smoke, recovery, and load checks |
-| `docs/screenshots/` | README images |
+| `cmd/api` | API مربوط به HTTP |
+| `cmd/relay` | انتشار ردیف‌های outbox روی RabbitMQ |
+| `cmd/worker` | ساخت فایل CSV |
+| `cmd/seed` | بارگذاری سفارش‌های نمونه نیکا هوم و اطلس ابزار |
+| `cmd/import` | نگاشت CSV یا جدول خارجی به `orders` |
+| `cmd/migrate` | اعمال migrationهای SQL |
+| `internal/` | احراز هویت، کارها، گزارش‌ها، Postgres، RabbitMQ، ورود داده |
+| `web/` | میز گزارش Next.js |
+| `mappings/` | نگاشت نمونه ورود و CSV صندوق |
+| `scripts/` | آزمون دود، بازیابی و بار |
+| `docs/screenshots/` | تصویرهای README |
 
-## Tests
+## آزمون‌ها
 
 ```bash
 go test ./...
 ```
 
-Postgres integration tests run when `DATABASE_URL` is set:
+آزمون یکپارچه Postgres وقتی `DATABASE_URL` تنظیم باشد اجرا می‌شود:
 
 ```bash
 DATABASE_URL='postgres://jobrelay:jobrelay@127.0.0.1:5432/jobrelay?sslmode=disable' go test ./internal/postgres -count=1
 ```
 
-Failure and recovery checks:
+بررسی خطا و بازیابی:
 
 ```bash
 bash scripts/phase2.sh
 ```
 
-That script checks concurrent idempotent submit, cross-store 404, broker outage recovery, worker kill before commit, kill after commit before ACK, permanent failure, and the retry cap.
+این اسکریپت ارسال هم‌زمان با کلید یکتایی، `404` بین دو فروشگاه، بازیابی قطع صف، کشته شدن کارگر قبل از commit، کشته شدن بعد از commit و قبل از ACK، خطای دائمی، و سقف تلاش را چک می‌کند.
 
-## Load test
+## آزمون بار
 
-Install k6, then run the local load script. It seeds status IDs and extra sales rows, raises `MAX_OPEN_JOBS` so backlog can be observed, warms up, then holds 100 and 200 HTTP requests/second for five minutes each.
+k6 را نصب کنید، بعد اسکریپت بار محلی را اجرا کنید. شناسه‌های وضعیت و ردیف فروش اضافه seed می‌شود، `MAX_OPEN_JOBS` بالا می‌رود تا صف دیده شود، گرم‌کردن انجام می‌شود، بعد ۱۰۰ و ۲۰۰ درخواست HTTP در ثانیه هر کدام پنج دقیقه نگه داشته می‌شود.
 
 ```bash
 bash scripts/load.sh
 ```
 
-The mix is 80% `GET /v1/jobs/{id}` and 20% `POST /v1/jobs` with unique idempotency keys. Download and health endpoints are excluded. Results are written under `tests/load/results/`.
+ترکیب بار ۸۰٪ `GET /v1/jobs/{id}` و ۲۰٪ `POST /v1/jobs` با کلید یکتایی جدا است. دانلود و health کنار گذاشته شده‌اند. نتیجه‌ها زیر `tests/load/results/` نوشته می‌شوند.
 
-The measured 2026-12-23 run is recorded in `tests/load/RESULTS.md`. On that run the API held 100 and 200 HTTP RPS, and one worker completed about 20 reports/s, so backlog grew and needed about 5 minutes to drain. That run used an earlier sample seed. After a load run, `docker compose up --build -d` restores the Nika Home demo rows.
+اجرای اندازه‌گیری‌شده 2026-12-23 در `tests/load/RESULTS.md` ثبت شده است. در آن اجرا API نرخ ۱۰۰ و ۲۰۰ درخواست در ثانیه را نگه داشت، و یک کارگر حدود ۲۰ گزارش در ثانیه تمام کرد، برای همین صف رشد کرد و حدود ۵ دقیقه برای خالی شدن لازم داشت. آن اجرا با seed نمونه قبلی بود. بعد از آزمون بار، `docker compose up --build -d` ردیف‌های دمو نیکا هوم را برمی‌گرداند.
