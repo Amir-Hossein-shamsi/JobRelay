@@ -17,4 +17,5 @@ assets/
 PRODUCT.md
 DESIGN.md
 web/.env.local
+web/tsconfig.tsbuildinfo
 

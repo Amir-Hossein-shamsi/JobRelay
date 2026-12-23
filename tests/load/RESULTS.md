@@ -1,4 +1,4 @@
-# Phase 3 load results
+# Load test results
 
 Measured on 2026-12-23 against the local Compose stack. These are observed numbers, not the suggested gates.
 
