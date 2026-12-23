@@ -1,0 +1,14 @@
+store_id: store-a
+defaults:
+  currency: IRR
+columns:
+  id: OrderNo
+  status: PayState
+  ordered_at: CreatedOn
+  paid_at: PaidOn
+  total_amount: Amount
+  currency: Curr
+status_map:
+  completed: paid
+  waiting: pending
+  cancelled: cancelled

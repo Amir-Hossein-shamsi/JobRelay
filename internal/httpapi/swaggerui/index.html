@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>JobRelay API</title>
+  <link rel="stylesheet" href="/swagger/swagger-ui.css">
+  <link rel="stylesheet" href="/swagger/fonts.css">
+  <link rel="stylesheet" href="/swagger/theme.css">
+</head>
+<body>
+  <div class="jr-shell">
+    <header class="jr-mast">
+      <div class="jr-mark" aria-hidden="true">
+        <span></span><span></span><span></span>
+      </div>
+      <div class="jr-copy">
+        <p class="jr-kicker">Store report desk</p>
+        <h1>JobRelay</h1>
+        <p class="jr-lead">Submit a Jalali date range, wait for the relay, then download the store CSV.</p>
+      </div>
+      <dl class="jr-tokens">
+        <div>
+          <dt>store-a</dt>
+          <dd>demo-store-a</dd>
+        </div>
+        <div>
+          <dt>store-b</dt>
+          <dd>demo-store-b</dd>
+        </div>
+      </dl>
+    </header>
+    <div id="swagger-ui"></div>
+  </div>
+  <script src="/swagger/swagger-ui-bundle.js"></script>
+  <script src="/swagger/swagger-ui-standalone-preset.js"></script>
+  <script>
+    window.ui = SwaggerUIBundle({
+      url: "/openapi.yaml",
+      dom_id: "#swagger-ui",
+      presets: [SwaggerUIBundle.presets.apis, SwaggerUIStandalonePreset],
+      layout: "StandaloneLayout",
+      docExpansion: "list",
+      defaultModelsExpandDepth: 0,
+      displayRequestDuration: true
+    });
+  </script>
+</body>
+</html>

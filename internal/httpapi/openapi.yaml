@@ -1,0 +1,311 @@
+openapi: 3.0.3
+info:
+  title: JobRelay API
+  version: 1.0.0
+  description: |
+    Asynchronous CSV report jobs for a store.
+
+    Dates are Jalali strings such as `1404-10-01`. The interval is half-open
+    `[start, end)` in Asia/Tehran, then converted to UTC.
+
+    Local demo tokens:
+    - store-a: `demo-store-a`
+    - store-b: `demo-store-b`
+servers:
+  - url: http://127.0.0.1:8080
+    description: Local Compose stack
+tags:
+  - name: health
+  - name: jobs
+paths:
+  /healthz:
+    get:
+      tags: [health]
+      summary: Liveness
+      operationId: getHealthz
+      responses:
+        "200":
+          description: Process is alive
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+  /readyz:
+    get:
+      tags: [health]
+      summary: Readiness
+      operationId: getReadyz
+      responses:
+        "200":
+          description: PostgreSQL is reachable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+        "503":
+          description: PostgreSQL is not reachable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+  /v1/jobs:
+    get:
+      tags: [jobs]
+      summary: List jobs for the authenticated store
+      operationId: listJobs
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+        - name: cursor
+          in: query
+          schema:
+            type: string
+          description: Opaque cursor from the previous page
+      responses:
+        "200":
+          description: Newest jobs first, scoped to the authenticated store
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobList"
+        "400":
+          description: Invalid limit or cursor
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Missing or invalid bearer token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      tags: [jobs]
+      summary: Submit a report job
+      operationId: createJob
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateJobRequest"
+            example:
+              kind: sales_report
+              start: "1404-10-01"
+              end: "1404-10-02"
+      responses:
+        "202":
+          description: Job accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateJobResponse"
+        "400":
+          description: Invalid JSON, missing idempotency key, or invalid request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Missing or invalid bearer token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Idempotency-Key reused with different input
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "413":
+          description: Request body exceeds the configured limit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Open-job backlog is full
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/jobs/{id}:
+    get:
+      tags: [jobs]
+      summary: Get job status
+      operationId: getJob
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/JobID"
+      responses:
+        "200":
+          description: Job status for the authenticated store
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobStatus"
+        "401":
+          description: Missing or invalid bearer token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Job is missing or belongs to another store
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/jobs/{id}/result:
+    get:
+      tags: [jobs]
+      summary: Download the CSV result
+      operationId: getJobResult
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/JobID"
+      responses:
+        "200":
+          description: Authorized CSV for a succeeded job
+          content:
+            text/csv:
+              schema:
+                type: string
+        "401":
+          description: Missing or invalid bearer token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Job is missing or belongs to another store
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Result is not ready
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: token
+      description: Use `demo-store-a` or `demo-store-b` on the local Compose stack.
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+      example: demo-1
+    JobID:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  schemas:
+    HealthStatus:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          example: ok
+    CreateJobRequest:
+      type: object
+      required: [kind, start, end]
+      properties:
+        kind:
+          type: string
+          enum: [sales_report, orders_report]
+        start:
+          type: string
+          description: Inclusive Jalali start date, YYYY-MM-DD
+          example: "1404-10-01"
+        end:
+          type: string
+          description: Exclusive Jalali end date, YYYY-MM-DD
+          example: "1404-10-02"
+    CreateJobResponse:
+      type: object
+      required: [job_id, status, status_url]
+      properties:
+        job_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          example: queued
+        status_url:
+          type: string
+          example: /v1/jobs/01e058db-5c7c-470e-8d97-045e829dbd36
+    JobStatus:
+      type: object
+      required: [job_id, kind, status, start, end]
+      properties:
+        job_id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [sales_report, orders_report]
+        status:
+          type: string
+          enum: [queued, running, succeeded, failed, retry_wait]
+        start:
+          type: string
+          example: "1404-10-01"
+        end:
+          type: string
+          example: "1404-10-02"
+        created_at:
+          type: string
+          format: date-time
+        last_error_code:
+          type: string
+          nullable: true
+        last_error_message:
+          type: string
+          nullable: true
+    JobList:
+      type: object
+      required: [jobs, next_cursor]
+      properties:
+        jobs:
+          type: array
+          items:
+            $ref: "#/components/schemas/JobStatus"
+        next_cursor:
+          type: string
+          nullable: true
+    ErrorResponse:
+      type: object
+      required: [error_code, error_message]
+      properties:
+        error_code:
+          type: string
+        error_message:
+          type: string
